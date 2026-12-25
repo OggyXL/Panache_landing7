@@ -124,7 +124,7 @@ export function OutfitEditor({ outfitId, initialIds = [], initialOccasion }: { o
             <Field label="Notes">{(p) => <textarea {...p} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />}</Field>
             <div className="flex flex-wrap gap-2">
               <Button busy={busy} disabled={!look.length || !title.trim() || !dirty} onClick={save}>
-                {saved ? (dirty ? "Save changes" : "Saved") : "Save outfit"}
+                {saved ? (dirty || busy ? "Save changes" : "Saved") : "Save outfit"}
               </Button>
               <Button look="plain" disabled={!look.length} onClick={() => wear({ itemIds: look.map((i) => i.id), occasion, outfitId: dirty ? null : saved?.id })}>
                 <Check />

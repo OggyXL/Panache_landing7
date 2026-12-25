@@ -119,7 +119,7 @@ async function migrate(db: Db, exec: (q: Queryable, sql: string) => Promise<unkn
 
 export async function openPostgres(url: string): Promise<Db> {
   const { Pool } = await import("pg");
-  const pool = new Pool({ connectionString: url, max: 8 });
+  const pool = new Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 10_000 });
   pool.on("error", (e) => console.error("Database connection lost:", e.message));
   const db: Db = {
     query: async <T,>(sql: string, params?: unknown[]) => (await pool.query(sql, params)).rows as T[],
@@ -167,7 +167,7 @@ export function getDb(): Promise<Db> {
   if (!store.__wearwiseDb) {
     const url = process.env.DATABASE_URL;
     if (!url && process.env.VERCEL) throw new Error("Set DATABASE_URL: this host has no permanent disk for the embedded database.");
-    const opening = url ? openPostgres(url) : openEmbedded(process.env.WEARWISE_DATA_DIR === "memory" ? undefined : path.resolve(process.env.WEARWISE_DATA_DIR ?? ".data/db"));
+    const opening = url ? openPostgres(url) : openEmbedded(process.env.WEARWISE_DATA_DIR === "memory" ? undefined : path.resolve(/* turbopackIgnore: true */ process.env.WEARWISE_DATA_DIR ?? ".data/db"));
     store.__wearwiseDb = opening;
     opening.catch(() => (store.__wearwiseDb = undefined));
   }

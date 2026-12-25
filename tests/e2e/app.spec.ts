@@ -3,6 +3,8 @@ import { expect, test as base, type Page } from "@playwright/test";
 
 /** Every test also fails on uncaught page errors. */
 const test = base.extend({
+  // Each test is its own visitor, so together they stay under the limit on new accounts per address.
+  extraHTTPHeaders: async ({}, run) => run({ "x-forwarded-for": `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join(".")}` }),
   page: async ({ page }, run) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -154,8 +156,10 @@ test("wardrobe filters, search, laundry and archive", async ({ page }) => {
   await page.getByLabel("Search your wardrobe").fill("jeans");
   await expect(tiles).toHaveCount(1);
   await tiles.first().click();
+  const stored = page.waitForResponse((r) => r.request().method() === "PATCH");
   await page.getByRole("button", { name: "In the wash" }).click();
   await expect(page.getByText(/left out of suggestions/)).toBeVisible();
+  await stored;
   await page.goto("/wardrobe?show=wash");
   await expect(tiles).toHaveCount(1);
   await page.getByRole("button", { name: "Everything is clean" }).click();
@@ -209,8 +213,16 @@ test("outfits: ideas around a piece, build, finish, save, edit, delete", async (
   await page.getByRole("button", { name: "Save outfit" }).click();
   await page.waitForURL(/outfits\/[0-9a-f-]{36}$/);
   await page.getByLabel("Notes").fill("Roll the sleeves");
+  // On a slow connection it must not claim to be saved early.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/data/outfits/*", async (r) => (await held, r.continue()));
   await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Saved" })).toHaveCount(0);
+  release();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await page.unroute("**/api/data/outfits/*");
   await page.reload();
   await expect(page.getByLabel("Notes")).toHaveValue("Roll the sleeves");
   await page.getByRole("button", { name: "Wear today" }).click();

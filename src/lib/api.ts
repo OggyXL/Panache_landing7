@@ -10,13 +10,15 @@ export class ApiError extends Error {
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
+  const json = body === undefined || body instanceof Blob ? undefined : JSON.stringify(body);
   try {
     res = await fetch(`/api/${path}`, {
       method,
       ...(body instanceof Blob
         ? { body, headers: { "Content-Type": body.type } }
-        : body !== undefined
-          ? { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }
+        : json !== undefined
+          ? // Small saves finish even if the page is closed straight after. Browsers cap these at 64 KB.
+            { body: json, headers: { "Content-Type": "application/json" }, keepalive: json.length < 20_000 }
           : {}),
     });
   } catch {

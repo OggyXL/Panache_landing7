@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { sampleItems } from "@/lib/sample";
+import { z } from "zod";
 import type { Entry, Item, Outfit, Trip } from "@/lib/types";
-import { hashPassword, verifyPassword } from "@/server/auth";
+import { hashPassword, underLimit, verifyPassword } from "@/server/auth";
+import { body, readBytes } from "@/server/http";
 import { openEmbedded, openPostgres, setDbForTests, type Db } from "@/server/db";
 import { addPhoto, addSample, createRow, deleteRow, getPhoto, getWardrobe, removeSample, updateProfile, updateRow } from "@/server/repo";
 
@@ -123,4 +125,23 @@ it("checks passwords", async () => {
   expect(await verifyPassword("correct horse", h)).toBe(true);
   expect(await verifyPassword("wrong", h)).toBe(false);
   expect(await verifyPassword("anything", undefined)).toBe(false);
+});
+
+describe("request limits", () => {
+  it("counts attempts sent at the same moment", async () => {
+    const key = `test:${Math.random()}`;
+    const results = await Promise.all(Array.from({ length: 30 }, () => underLimit(key, 10, 15)));
+    expect(results.filter(Boolean)).toHaveLength(10);
+  });
+  it("stops reading an oversized body that does not state its size", async () => {
+    let sent = 0;
+    const stream = new ReadableStream({ pull: (c) => (sent++, c.enqueue(new Uint8Array(1000))) });
+    const req = new Request("http://x", { method: "POST", body: stream, duplex: "half" } as RequestInit);
+    await expect(readBytes(req, 5000, "Too large")).rejects.toMatchObject({ status: 413 });
+    expect(sent).toBeLessThan(10);
+  });
+  it("drops NUL characters, which Postgres cannot store", async () => {
+    const req = new Request("http://x", { method: "POST", body: JSON.stringify({ name: "a\0b" }) });
+    expect(await body(req, z.object({ name: z.string() }))).toEqual({ name: "ab" });
+  });
 });

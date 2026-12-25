@@ -50,13 +50,17 @@ export async function endSession() {
 export async function underLimit(key: string, max: number, minutes: number) {
   const db = await getDb();
   await db.query("delete from attempts where at < now() - interval '1 day'");
-  const [{ n }] = await db.query<{ n: number }>("select count(*)::int as n from attempts where key = $1 and at > now() - make_interval(mins => $2::int)", [
-    key,
-    minutes,
-  ]);
-  if (n >= max) return false;
-  await db.query("insert into attempts (key) values ($1)", [key]);
-  return true;
+  return db.tx(async (q) => {
+    // One at a time per key, so guesses sent in parallel are all counted.
+    await q.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [key]);
+    const [{ n }] = await q.query<{ n: number }>("select count(*)::int as n from attempts where key = $1 and at > now() - make_interval(mins => $2::int)", [
+      key,
+      minutes,
+    ]);
+    if (n >= max) return false;
+    await q.query("insert into attempts (key) values ($1)", [key]);
+    return true;
+  });
 }
 export const clearLimit = async (key: string) => (await getDb()).query("delete from attempts where key = $1", [key]);
 export async function clientIp() {

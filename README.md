@@ -38,6 +38,7 @@ Copy `.env.example` and set:
 
 - `DATABASE_URL`: any Postgres 13 or newer. Tables are created on first start. Required on hosts without a permanent disk, such as Vercel. Photos are stored here too.
 - `APP_URL`: the public address, used in password reset links and for secure cookies.
+- Behind your own proxy (nginx, Caddy), have it replace the `X-Forwarded-For` header with the visitor's address and pass `X-Forwarded-Proto` and `Host`. Attempt limits per address and cross-site checks rely on them. Vercel does this already.
 - `SMTP_URL`, `MAIL_FROM`: outgoing mail. Until set, reset links are only printed in the server log.
 
 Weather and city search come from Open-Meteo without a key. Its free service is for non-commercial use, so get their paid plan before charging for the app.

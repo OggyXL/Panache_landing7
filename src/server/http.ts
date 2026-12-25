@@ -10,11 +10,29 @@ export class HttpError extends Error {
   }
 }
 
+/** Reads a request body, stopping as soon as it passes `max` bytes. */
+export async function readBytes(req: Request, max: number, tooLarge: string) {
+  if (Number(req.headers.get("content-length") ?? 0) > max) throw new HttpError(413, tooLarge);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = req.body?.getReader();
+  for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
+    size += part.value.length;
+    if (size > max) throw new HttpError(413, tooLarge);
+    chunks.push(part.value);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
+const MAX_JSON = 256 * 1024;
+
 /** Reads a JSON body and checks it. */
 export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {
+  const text = new TextDecoder().decode(await readBytes(req, MAX_JSON, "That is too much to save at once"));
   let json: unknown;
   try {
-    json = await req.json();
+    // Postgres text cannot hold NUL characters.
+    json = JSON.parse(text, (_key, v) => (typeof v === "string" ? v.replaceAll("\0", "") : v));
   } catch {
     throw new HttpError(400, "That request could not be read");
   }
